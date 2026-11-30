@@ -14,6 +14,8 @@ const STORAGE_KEYS = {
   QRIS_DATA:'erix_qris_image_v1', PHOTO_DATA:'erix_profile_photo_v1'
 };
 let isQrisAuthorized = false;
+let pendingProtectedAction = 'qris';
+let pendingPhotoFile = null;
 let siteSettings = { drive_url:null, qris_path:null, photo_path:null };
 let toastTimer;
 
@@ -107,19 +109,26 @@ async function migrateLegacyData() {
   }
   // Data localStorage sengaja tidak dihapus sampai pengguna memastikan migrasi.
 }
-function requestQrisPin() {
+function openProtectedActionPrompt(action) {
+  pendingProtectedAction=action;
   isQrisAuthorized=false;
   const panel=document.getElementById('qrisPinPanel');
   panel.classList.remove('hidden');
+  const title=document.getElementById('qrisPinTitle');
+  const button=document.getElementById('qrisPinSubmit');
+  title.textContent=action==='photo'?'Login akun admin untuk Ganti Foto':'Login akun admin untuk Ganti QRIS';
+  button.textContent=action==='photo'?'Simpan Foto':'Pilih File';
   const input=document.getElementById('qrisPinInput');
   input.value='';
   input.placeholder='Password akun admin Supabase';
   input.focus();
 }
+function requestQrisPin() { openProtectedActionPrompt('qris'); }
 function closeQrisPinPanel(){
   document.getElementById('qrisPinPanel').classList.add('hidden');
   document.getElementById('qrisPinInput').value='';
   isQrisAuthorized=false;
+  pendingPhotoFile=null;
 }
 async function verifyQrisPin(){
   const password=document.getElementById('qrisPinInput').value;
@@ -143,6 +152,19 @@ async function verifyQrisPin(){
   isQrisAuthorized=true;
   document.getElementById('qrisPinPanel').classList.add('hidden');
   document.getElementById('qrisPinInput').value='';
+  if(pendingProtectedAction==='photo'){
+    const file=pendingPhotoFile;
+    pendingPhotoFile=null;
+    if(file){
+      const url=await uploadMedia(file,'profile/profile.jpg');
+      if(url && await saveCloudSettings({photo_path:'profile/profile.jpg'})){
+        document.getElementById('idPhotoImg').src=url;
+        showToast('Foto profil diperbarui untuk semua perangkat.');
+      }
+    }
+    isQrisAuthorized=false;
+    return;
+  }
   showToast('Verifikasi admin berhasil. Pilih gambar QRIS.');
   document.getElementById('qrisUploadInput').click();
 }
@@ -240,12 +262,12 @@ async function verifyPublicPassword(){
   else document.getElementById('publicPasswordError').classList.remove('hidden');
 }
 async function updateIdPhoto(event){
-  const file=event.target.files[0];if(!file)return;
-  const url=await uploadMedia(file,'profile/profile.jpg');
-  if(url && await saveCloudSettings({photo_path:'profile/profile.jpg'})){
-    document.getElementById('idPhotoImg').src=url;showToast('Foto profil tersimpan online untuk semua perangkat.');
-  }
+  const file=event.target.files[0];
   event.target.value='';
+  if(!file)return;
+  if(!file.type.startsWith('image/')){showToast('Pilih file gambar yang valid.');return;}
+  pendingPhotoFile=file;
+  openProtectedActionPrompt('photo');
 }
 async function loadSavedMedia(){
   if(siteSettings.qris_path){const {data}=sb.storage.from('site-media').getPublicUrl(siteSettings.qris_path);renderQrisImage(data.publicUrl);}
