@@ -270,7 +270,7 @@ async function saveDriveSettings(){
   const button=document.querySelector('#driveEditorPanel button[onclick="saveDriveSettings()"]');
   const url=document.getElementById('driveUrlInput').value.trim();
   const pubPass=document.getElementById('setPublicPassInput').value.trim();
-  const validUrl=!url||/^https:\/\/(drive\\.google\\.com|docs\\.google\\.com)\\//i.test(url);
+  const validUrl=!url||/^https:\/\/(drive\.google\.com|docs\.google\.com)\//i.test(url);
   if(!validUrl){showToast('Masukkan tautan Google Drive yang valid.');return;}
   if(button){button.disabled=true;button.textContent='Menyimpan...';}
   try{
