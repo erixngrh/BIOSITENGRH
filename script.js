@@ -170,6 +170,7 @@ async function verifyAdminPin(){
   document.getElementById('setAdminPinInput').value='';
   document.getElementById('driveEditorPanel').classList.remove('hidden');
   document.getElementById('adminPinError').classList.add('hidden');
+  if(Object.values(STORAGE_KEYS).some(k=>localStorage.getItem(k))) await migrateLegacyData();
 }
 async function saveDriveSettings(){
   const url=document.getElementById('driveUrlInput').value.trim();
@@ -190,9 +191,9 @@ async function clearDriveUrl(){
 }
 async function handlePublicDriveClick(){
   if(!siteSettings.drive_url){showToast('Tautan portofolio belum ditambahkan pemilik.');return;}
-  const {data,error}=await sb.from('site_secrets').select('public_pass').eq('id',true).maybeSingle();
-  if(error){showToast('Pengaturan akses belum siap.');return;}
-  if(!data?.public_pass){window.open(siteSettings.drive_url,'_blank','noopener,noreferrer');return;}
+  const {data,error}=await sb.rpc('has_portfolio_password');
+  if(error){showToast('Pengaturan akses belum siap. Jalankan SQL pembaruan database.');return;}
+  if(!data){window.open(siteSettings.drive_url,'_blank','noopener,noreferrer');return;}
   const modal=document.getElementById('publicPasswordModal');
   document.getElementById('publicPasswordInput').value='';
   document.getElementById('publicPasswordError').classList.add('hidden');
