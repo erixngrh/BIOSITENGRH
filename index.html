@@ -133,16 +133,16 @@
                         class="flex-1 p-3.5 sm:p-4 flex items-center gap-3.5 group text-left cursor-pointer"
                     >
                         <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-gold-400/20 to-amber-600/10 border border-gold-500/30 flex items-center justify-center text-gold-400 shrink-0 group-hover:scale-105 transition-transform">
-                            <i data-lucide="folder-lock" class="w-5 h-5"></i>
+                            <i id="driveCardIcon" data-lucide="folder-lock" class="w-5 h-5"></i>
                         </div>
                         <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-2">
-                                <span class="text-sm font-semibold text-white group-hover:text-gold-300 transition-colors truncate">Portofolio Google Drive</span>
+                                <span class="text-sm font-semibold text-white group-hover:text-gold-300 transition-colors id="driveCardTitle" class="text-sm font-semibold text-white group-hover:text-gold-300 transition-colors truncate">Portofolio Google Drive</span>
                                 <span id="driveStatusBadge" class="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-mono text-zinc-400 shrink-0">KOSONG</span>
                             </div>
                             <p id="driveUrlSubtitle" class="text-xs text-zinc-400 truncate mt-0.5">Belum ada tautan ditambahkan</p>
                         </div>
-                        <i data-lucide="lock" class="w-4 h-4 text-gold-400 shrink-0 group-hover:scale-110 transition-transform"></i>
+                        <i id="driveCardAction" data-lucide="lock" class="w-4 h-4 text-gold-400 shrink-0 group-hover:scale-110 transition-transform"></i>
                     </button>
 
                     <!-- Admin PIN Trigger Button -->
