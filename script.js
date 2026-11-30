@@ -205,9 +205,27 @@ function downloadQrisImage(){
 }
 function updateDriveCardUI(){
   const ready=!!siteSettings.drive_url;
-  const badge=document.getElementById('driveStatusBadge'),subtitle=document.getElementById('driveUrlSubtitle');
-  if(ready){badge.textContent='TERKUNCI';badge.className='px-1.5 py-0.5 rounded bg-gold-500/15 border border-gold-500/40 text-[10px] font-mono text-gold-300 shrink-0';subtitle.textContent='Klik untuk masukkan password akses';}
-  else{badge.textContent='KOSONG';badge.className='px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-mono text-zinc-400 shrink-0';subtitle.textContent='Belum ada tautan ditambahkan';}
+  const badge=document.getElementById('driveStatusBadge');
+  const subtitle=document.getElementById('driveUrlSubtitle');
+  const title=document.getElementById('driveCardTitle');
+  const icon=document.getElementById('driveCardIcon');
+  const action=document.getElementById('driveCardAction');
+  if(ready){
+    title.textContent='Akses Portofolio';
+    badge.textContent='TERSEDIA';
+    badge.className='px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-mono text-emerald-300 shrink-0';
+    subtitle.textContent='Klik di sini untuk membuka link portofolio';
+    icon.setAttribute('data-lucide','folder-open');
+    action.setAttribute('data-lucide','external-link');
+  } else {
+    title.textContent='Portofolio Google Drive';
+    badge.textContent='BELUM TERSEDIA';
+    badge.className='px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-mono text-zinc-400 shrink-0';
+    subtitle.textContent='Link portofolio belum ditambahkan';
+    icon.setAttribute('data-lucide','folder-lock');
+    action.setAttribute('data-lucide','lock');
+  }
+  if(window.lucide) lucide.createIcons();
 }
 function requestAdminPin(){closeAdminPanels();document.getElementById('adminPinPanel').classList.remove('hidden');}
 function closeAdminPanels(){
