@@ -167,7 +167,6 @@ async function verifyAdminPin(){
   document.getElementById('adminPinPanel').classList.add('hidden');
   document.getElementById('driveUrlInput').value=siteSettings.drive_url||'';
   document.getElementById('setPublicPassInput').value='';
-  document.getElementById('setAdminPinInput').value='';
   document.getElementById('driveEditorPanel').classList.remove('hidden');
   document.getElementById('adminPinError').classList.add('hidden');
   if(Object.values(STORAGE_KEYS).some(k=>localStorage.getItem(k))) await migrateLegacyData();
