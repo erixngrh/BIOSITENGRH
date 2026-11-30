@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadCloudSettings();
   await loadSavedMedia();
   updateDriveCardUI();
+  await loadSiteLinks();
 });
 
 function showToast(message) {
@@ -264,6 +265,7 @@ async function verifyAdminPin(){
   document.getElementById('driveEditorPanel').classList.remove('hidden');
   errorBox.classList.add('hidden');
   showToast('Login admin berhasil.');
+  await renderAdminSiteLinks();
   if(Object.values(STORAGE_KEYS).some(k=>localStorage.getItem(k))) await migrateLegacyData();
 }
 async function saveDriveSettings(){
@@ -358,4 +360,97 @@ function initCard3DTilt(){
     card.style.transform=`rotateX(${((y-r.height/2)/(r.height/2))*-6}deg) rotateY(${((x-r.width/2)/(r.width/2))*6}deg)`;
   });
   card.addEventListener('mouseleave',()=>card.style.transform='rotateX(0deg) rotateY(0deg)');
+}
+
+
+function isValidExternalUrl(value){
+  try{
+    const url=new URL(value);
+    return url.protocol==='https:' || url.protocol==='http:';
+  }catch(_){return false;}
+}
+async function loadSiteLinks(){
+  const {data,error}=await sb.from('site_links').select('id,title,url,created_at').order('created_at',{ascending:false});
+  if(error){
+    console.error('Gagal memuat tautan:',error);
+    const section=document.getElementById('publicLinksSection');
+    if(section) section.classList.add('hidden');
+    return;
+  }
+  renderPublicSiteLinks(data||[]);
+}
+function renderPublicSiteLinks(links){
+  const section=document.getElementById('publicLinksSection');
+  const list=document.getElementById('publicLinksList');
+  const count=document.getElementById('publicLinksCount');
+  if(!section||!list)return;
+  list.replaceChildren();
+  if(!links.length){section.classList.add('hidden');return;}
+  section.classList.remove('hidden');
+  if(count)count.textContent=links.length+' tautan';
+  links.forEach(item=>{
+    if(!isValidExternalUrl(item.url))return;
+    const a=document.createElement('a');
+    a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';
+    a.className='w-full p-3.5 sm:p-4 rounded-2xl bg-charcoal hover:bg-surface border border-zinc-800 hover:border-gold-500/40 transition-all flex items-center gap-3.5 group';
+    const iconWrap=document.createElement('div');
+    iconWrap.className='w-11 h-11 rounded-xl bg-surface group-hover:bg-obsidian border border-zinc-800 flex items-center justify-center text-gold-400 shrink-0';
+    const icon=document.createElement('i');icon.setAttribute('data-lucide','link-2');icon.className='w-5 h-5';iconWrap.appendChild(icon);
+    const textWrap=document.createElement('div');textWrap.className='min-w-0 flex-1';
+    const title=document.createElement('p');title.className='text-sm font-semibold text-white group-hover:text-gold-300 transition-colors';title.textContent=item.title;
+    const subtitle=document.createElement('p');subtitle.className='text-xs text-zinc-400 truncate';subtitle.textContent=item.url;
+    textWrap.append(title,subtitle);
+    const arrow=document.createElement('i');arrow.setAttribute('data-lucide','arrow-up-right');arrow.className='w-4 h-4 text-zinc-500 group-hover:text-zinc-300 shrink-0';
+    a.append(iconWrap,textWrap,arrow);list.appendChild(a);
+  });
+  if(window.lucide)lucide.createIcons();
+}
+async function renderAdminSiteLinks(){
+  const target=document.getElementById('adminSiteLinksList');
+  if(!target)return;
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session||session.user.email?.toLowerCase()!=='marcelinuserix@gmail.com'){
+    target.textContent='Login admin diperlukan untuk mengelola tautan.';
+    return;
+  }
+  const {data,error}=await sb.from('site_links').select('id,title,url').order('created_at',{ascending:false});
+  if(error){target.textContent='Gagal memuat daftar: '+error.message;return;}
+  target.replaceChildren();
+  if(!data?.length){target.textContent='Belum ada tautan tambahan.';return;}
+  data.forEach(item=>{
+    const row=document.createElement('div');
+    row.className='flex items-center gap-2 rounded-xl bg-surface border border-zinc-800 p-2';
+    const info=document.createElement('div');info.className='min-w-0 flex-1';
+    const title=document.createElement('p');title.className='text-xs font-semibold text-white truncate';title.textContent=item.title;
+    const url=document.createElement('p');url.className='text-[10px] text-zinc-500 truncate';url.textContent=item.url;
+    info.append(title,url);
+    const del=document.createElement('button');del.type='button';del.textContent='Hapus';
+    del.className='px-2.5 py-1.5 rounded-lg border border-red-500/30 text-[10px] font-semibold text-red-300 hover:bg-red-950/40';
+    del.addEventListener('click',()=>deleteSiteLink(item.id,item.title));
+    row.append(info,del);target.appendChild(row);
+  });
+}
+async function addSiteLink(){
+  const titleInput=document.getElementById('newLinkTitle');
+  const urlInput=document.getElementById('newLinkUrl');
+  const button=document.getElementById('addSiteLinkButton');
+  const title=titleInput.value.trim(),url=urlInput.value.trim();
+  if(!title){showToast('Masukkan judul tautan.');titleInput.focus();return;}
+  if(!isValidExternalUrl(url)){showToast('Masukkan URL yang valid (http/https).');urlInput.focus();return;}
+  const session=await requireAdmin();if(!session)return;
+  if(button){button.disabled=true;button.textContent='Menyimpan...';}
+  const {error}=await sb.from('site_links').insert({title,url});
+  if(button){button.disabled=false;button.textContent='Tambahkan Link ke Home';}
+  if(error){console.error(error);showToast('Gagal menambahkan link: '+error.message);return;}
+  titleInput.value='';urlInput.value='';
+  await loadSiteLinks();await renderAdminSiteLinks();
+  showToast('Link berhasil ditambahkan ke Home.');
+}
+async function deleteSiteLink(id,title){
+  const session=await requireAdmin();if(!session)return;
+  if(!window.confirm('Hapus tautan "'+title+'"?'))return;
+  const {error}=await sb.from('site_links').delete().eq('id',id);
+  if(error){console.error(error);showToast('Gagal menghapus link: '+error.message);return;}
+  await loadSiteLinks();await renderAdminSiteLinks();
+  showToast('Tautan berhasil dihapus dari Home.');
 }
