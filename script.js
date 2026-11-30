@@ -235,12 +235,35 @@ function closeAdminPanels(){
   document.getElementById('adminPinError').classList.add('hidden');
 }
 async function verifyAdminPin(){
-  const session=await requireAdmin();if(!session)return;
+  const input=document.getElementById('adminPinInput');
+  const errorBox=document.getElementById('adminPinError');
+  const password=input.value;
+  if(!password){
+    errorBox.textContent='Masukkan password akun admin.';
+    errorBox.classList.remove('hidden');
+    return;
+  }
+  const button=document.querySelector('#adminPinPanel button[onclick="verifyAdminPin()"]');
+  if(button){button.disabled=true;button.textContent='Memeriksa...';}
+  const {data,error}=await sb.auth.signInWithPassword({
+    email:'marcelinuserix@gmail.com',
+    password
+  });
+  if(button){button.disabled=false;button.textContent='Buka';}
+  if(error || data.user?.email?.toLowerCase()!=='marcelinuserix@gmail.com'){
+    if(!error) await sb.auth.signOut();
+    errorBox.textContent='Password salah. Gunakan password akun admin yang benar.';
+    errorBox.classList.remove('hidden');
+    input.focus();
+    return;
+  }
+  input.value='';
   document.getElementById('adminPinPanel').classList.add('hidden');
   document.getElementById('driveUrlInput').value=siteSettings.drive_url||'';
   document.getElementById('setPublicPassInput').value='';
   document.getElementById('driveEditorPanel').classList.remove('hidden');
-  document.getElementById('adminPinError').classList.add('hidden');
+  errorBox.classList.add('hidden');
+  showToast('Login admin berhasil.');
   if(Object.values(STORAGE_KEYS).some(k=>localStorage.getItem(k))) await migrateLegacyData();
 }
 async function saveDriveSettings(){
