@@ -1,431 +1,247 @@
 tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-                        mono: ['"JetBrains Mono"', 'monospace'],
-                    },
-                    colors: {
-                        obsidian: '#09090B',
-                        charcoal: '#121215',
-                        surface: '#18181C',
-                        gold: {
-                            300: '#FCD34D',
-                            400: '#FBBF24',
-                            500: '#D4AF37',
-                            600: '#B48E26',
-                        }
-                    }
-                }
-            }
-        }
+  theme: { extend: {
+    fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'], mono: ['"JetBrains Mono"', 'monospace'] },
+    colors: { obsidian:'#09090B', charcoal:'#121215', surface:'#18181C',
+      gold:{300:'#FCD34D',400:'#FBBF24',500:'#D4AF37',600:'#B48E26'} }
+  }}
+};
 
-// Konfigurasi Default (PIN Admin default: 260604)
-        const STORAGE_KEYS = {
-            ADMIN_PIN: 'erix_admin_pin_v1',
-            DRIVE_URL: 'erix_drive_url_v1',
-            PUBLIC_PASS: 'erix_public_pass_v1',
-            QRIS_DATA: 'erix_qris_image_v1',
-            PHOTO_DATA: 'erix_profile_photo_v1'
-        };
+const SUPABASE_URL = 'https://ctojzlvzscoqlvcvzihs.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_q_vqm25lCxpQSkJlYKLRsg_96Zp4ulz';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const STORAGE_KEYS = {
+  DRIVE_URL:'erix_drive_url_v1', PUBLIC_PASS:'erix_public_pass_v1',
+  QRIS_DATA:'erix_qris_image_v1', PHOTO_DATA:'erix_profile_photo_v1'
+};
+let isQrisAuthorized = false;
+let siteSettings = { drive_url:null, qris_path:null, photo_path:null };
+let toastTimer;
 
-        const DEFAULT_ADMIN_PIN = '260604';
-        let isQrisAuthorized = false;
+document.addEventListener('DOMContentLoaded', async () => {
+  lucide.createIcons();
+  document.getElementById('yearText').textContent = new Date().getFullYear();
+  initCard3DTilt();
+  await loadCloudSettings();
+  await loadSavedMedia();
+  updateDriveCardUI();
+});
 
-        // Inisialisasi ikon & state saat halaman dimuat
-        document.addEventListener('DOMContentLoaded', () => {
-            lucide.createIcons();
-            document.getElementById('yearText').textContent = new Date().getFullYear();
-
-            // Pastikan PIN Admin default tersimpan jika belum ada
-            if (!localStorage.getItem(STORAGE_KEYS.ADMIN_PIN)) {
-                localStorage.setItem(STORAGE_KEYS.ADMIN_PIN, DEFAULT_ADMIN_PIN);
-            }
-
-            loadSavedMedia();
-            updateDriveCardUI();
-            initCard3DTilt();
-        });
-
-        // Toast Helper
-        let toastTimer;
-        function showToast(message) {
-            const toast = document.getElementById('toastNotification');
-            const msgEl = document.getElementById('toastMessage');
-            msgEl.textContent = message;
-            toast.classList.remove('opacity-0', 'translate-y-4', 'pointer-events-none');
-            clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-4', 'pointer-events-none');
-            }, 2800);
-        }
-
-        // Ambil PIN Admin aktif
-        function getAdminPin() {
-            return localStorage.getItem(STORAGE_KEYS.ADMIN_PIN) || DEFAULT_ADMIN_PIN;
-        }
-
-        // ==========================================
-        // 1. PROTEKSI PIN UNTUK GANTI QRIS
-        // ==========================================
-        function requestQrisPin() {
-            const panel = document.getElementById('qrisPinPanel');
-            const input = document.getElementById('qrisPinInput');
-            const err = document.getElementById('qrisPinError');
-            const resetBtn = document.getElementById('resetQrisBtn');
-
-            err.classList.add('hidden');
-            input.value = '';
-            panel.classList.remove('hidden');
-
-            // Tampilkan opsi hapus QRIS jika ada gambar QRIS tersimpan
-            if (localStorage.getItem(STORAGE_KEYS.QRIS_DATA)) {
-                resetBtn.classList.remove('hidden');
-            } else {
-                resetBtn.classList.add('hidden');
-            }
-
-            setTimeout(() => input.focus(), 50);
-        }
-
-        function closeQrisPinPanel() {
-            document.getElementById('qrisPinPanel').classList.add('hidden');
-            document.getElementById('qrisPinInput').value = '';
-            document.getElementById('qrisPinError').classList.add('hidden');
-            isQrisAuthorized = false;
-        }
-
-        function verifyQrisPin() {
-            const entered = document.getElementById('qrisPinInput').value.trim();
-            const err = document.getElementById('qrisPinError');
-
-            if (entered === getAdminPin()) {
-                isQrisAuthorized = true;
-                err.classList.add('hidden');
-                document.getElementById('qrisPinPanel').classList.add('hidden');
-                document.getElementById('qrisPinInput').value = '';
-                // Buka dialog pilih file QRIS
-                document.getElementById('qrisUploadInput').click();
-            } else {
-                isQrisAuthorized = false;
-                err.classList.remove('hidden');
-                document.getElementById('qrisPinInput').focus();
-            }
-        }
-
-        function handleQrisUpload(event) {
-            // Validasi ganda agar input file tidak bisa dipicu paksa tanpa otorisasi PIN
-            if (!isQrisAuthorized) {
-                event.target.value = '';
-                showToast('Akses ditolak. Verifikasi PIN pemilik terlebih dahulu.');
-                return;
-            }
-
-            const file = event.target.files[0];
-            if (!file) {
-                isQrisAuthorized = false;
-                return;
-            }
-
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const dataUrl = e.target.result;
-                try {
-                    localStorage.setItem(STORAGE_KEYS.QRIS_DATA, dataUrl);
-                    renderQrisImage(dataUrl);
-                    showToast('Gambar QRIS berhasil diperbarui!');
-                } catch (err) {
-                    renderQrisImage(dataUrl);
-                    showToast('QRIS ditampilkan (ukuran file terlalu besar untuk penyimpanan lokal).');
-                }
-                isQrisAuthorized = false;
-                event.target.value = '';
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function resetQrisWithPin() {
-            const entered = document.getElementById('qrisPinInput').value.trim();
-            const err = document.getElementById('qrisPinError');
-
-            if (entered === getAdminPin()) {
-                localStorage.removeItem(STORAGE_KEYS.QRIS_DATA);
-                const img = document.getElementById('uploadedQrisImage');
-                const svg = document.getElementById('placeholderQrisSvg');
-                img.src = '';
-                img.classList.add('hidden');
-                svg.classList.remove('hidden');
-                closeQrisPinPanel();
-                showToast('QRIS dikembalikan ke tampilan default.');
-            } else {
-                err.classList.remove('hidden');
-                document.getElementById('qrisPinInput').focus();
-            }
-        }
-
-        function renderQrisImage(dataUrl) {
-            const img = document.getElementById('uploadedQrisImage');
-            const svg = document.getElementById('placeholderQrisSvg');
-            img.src = dataUrl;
-            img.classList.remove('hidden');
-            svg.classList.add('hidden');
-        }
-
-        function openQrisZoomModal() {
-            const modal = document.getElementById('qrisZoomModal');
-            const container = document.getElementById('qrisZoomContainer');
-            const uploadedImg = document.getElementById('uploadedQrisImage');
-            const placeholderSvg = document.getElementById('placeholderQrisSvg');
-
-            container.innerHTML = '';
-            if (!uploadedImg.classList.contains('hidden') && uploadedImg.src) {
-                const cloneImg = document.createElement('img');
-                cloneImg.src = uploadedImg.src;
-                cloneImg.alt = 'QRIS Marcelinus Erix Nugroho';
-                cloneImg.className = 'w-full h-full object-contain rounded-lg';
-                container.appendChild(cloneImg);
-            } else {
-                const cloneSvg = placeholderSvg.cloneNode(true);
-                cloneSvg.removeAttribute('id');
-                container.appendChild(cloneSvg);
-            }
-
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function closeQrisZoomModal() {
-            const modal = document.getElementById('qrisZoomModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function downloadQrisImage() {
-            const uploadedImg = document.getElementById('uploadedQrisImage');
-            if (!uploadedImg.classList.contains('hidden') && uploadedImg.src) {
-                const link = document.createElement('a');
-                link.href = uploadedImg.src;
-                link.download = 'QRIS-Marcelinus-Erix-Nugroho.png';
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                showToast('Mengunduh gambar QRIS...');
-                return;
-            }
-
-            // Konversi SVG placeholder ke PNG untuk diunduh
-            const svg = document.getElementById('placeholderQrisSvg');
-            const serializer = new XMLSerializer();
-            const svgStr = serializer.serializeToString(svg);
-            const canvas = document.createElement('canvas');
-            canvas.width = 600;
-            canvas.height = 600;
-            const ctx = canvas.getContext('2d');
-            const img = new Image();
-            img.onload = function() {
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                const pngUrl = canvas.toDataURL('image/png');
-                const link = document.createElement('a');
-                link.href = pngUrl;
-                link.download = 'QRIS-Marcelinus-Erix-Nugroho.png';
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                showToast('Mengunduh QRIS...');
-            };
-            img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgStr)));
-        }
-
-        // ==========================================
-        // 2. GOOGLE DRIVE ADMIN & AKSES PUBLIK
-        // ==========================================
-        function updateDriveCardUI() {
-            const savedUrl = localStorage.getItem(STORAGE_KEYS.DRIVE_URL) || '';
-            const badge = document.getElementById('driveStatusBadge');
-            const subtitle = document.getElementById('driveUrlSubtitle');
-
-            if (savedUrl) {
-                badge.textContent = 'TERKUNCI';
-                badge.className = 'px-1.5 py-0.5 rounded bg-gold-500/15 border border-gold-500/40 text-[10px] font-mono text-gold-300 shrink-0';
-                subtitle.textContent = 'Klik untuk masukkan password akses';
-            } else {
-                badge.textContent = 'KOSONG';
-                badge.className = 'px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-mono text-zinc-400 shrink-0';
-                subtitle.textContent = 'Belum ada tautan ditambahkan';
-            }
-        }
-
-        function requestAdminPin() {
-            closeAdminPanels();
-            const pinPanel = document.getElementById('adminPinPanel');
-            pinPanel.classList.remove('hidden');
-            setTimeout(() => document.getElementById('adminPinInput').focus(), 50);
-        }
-
-        function closeAdminPanels() {
-            document.getElementById('adminPinPanel').classList.add('hidden');
-            document.getElementById('driveEditorPanel').classList.add('hidden');
-            document.getElementById('adminPinInput').value = '';
-            document.getElementById('adminPinError').classList.add('hidden');
-        }
-
-        function verifyAdminPin() {
-            const enteredPin = document.getElementById('adminPinInput').value.trim();
-            const errEl = document.getElementById('adminPinError');
-
-            if (enteredPin === getAdminPin()) {
-                errEl.classList.add('hidden');
-                document.getElementById('adminPinPanel').classList.add('hidden');
-                document.getElementById('adminPinInput').value = '';
-
-                // Isi form editor dengan nilai tersimpan
-                document.getElementById('driveUrlInput').value = localStorage.getItem(STORAGE_KEYS.DRIVE_URL) || '';
-                document.getElementById('setPublicPassInput').value = localStorage.getItem(STORAGE_KEYS.PUBLIC_PASS) || '';
-                document.getElementById('setAdminPinInput').value = getAdminPin();
-
-                document.getElementById('driveEditorPanel').classList.remove('hidden');
-            } else {
-                errEl.classList.remove('hidden');
-                document.getElementById('adminPinInput').focus();
-            }
-        }
-
-        function saveDriveSettings() {
-            const url = document.getElementById('driveUrlInput').value.trim();
-            const pubPass = document.getElementById('setPublicPassInput').value.trim();
-            const newPin = document.getElementById('setAdminPinInput').value.trim();
-
-            if (newPin.length >= 4) {
-                localStorage.setItem(STORAGE_KEYS.ADMIN_PIN, newPin);
-            } else {
-                showToast('PIN Admin minimal 4 karakter/angka.');
-                return;
-            }
-
-            if (url) {
-                localStorage.setItem(STORAGE_KEYS.DRIVE_URL, url);
-            } else {
-                localStorage.removeItem(STORAGE_KEYS.DRIVE_URL);
-            }
-
-            if (pubPass) {
-                localStorage.setItem(STORAGE_KEYS.PUBLIC_PASS, pubPass);
-            } else {
-                localStorage.removeItem(STORAGE_KEYS.PUBLIC_PASS);
-            }
-
-            updateDriveCardUI();
-            closeAdminPanels();
-            showToast('Pengaturan & PIN berhasil disimpan!');
-        }
-
-        function clearDriveUrl() {
-            localStorage.removeItem(STORAGE_KEYS.DRIVE_URL);
-            document.getElementById('driveUrlInput').value = '';
-            updateDriveCardUI();
-            closeAdminPanels();
-            showToast('Tautan Google Drive dihapus.');
-        }
-
-        function handlePublicDriveClick() {
-            const savedUrl = localStorage.getItem(STORAGE_KEYS.DRIVE_URL);
-            if (!savedUrl) {
-                showToast('Tautan portofolio belum ditambahkan oleh pemilik.');
-                return;
-            }
-
-            const publicPass = localStorage.getItem(STORAGE_KEYS.PUBLIC_PASS);
-            if (!publicPass) {
-                window.open(savedUrl, '_blank', 'noopener,noreferrer');
-                return;
-            }
-
-            const modal = document.getElementById('publicPasswordModal');
-            document.getElementById('publicPasswordInput').value = '';
-            document.getElementById('publicPasswordError').classList.add('hidden');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            setTimeout(() => document.getElementById('publicPasswordInput').focus(), 50);
-        }
-
-        function closePublicPasswordModal() {
-            const modal = document.getElementById('publicPasswordModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function verifyPublicPassword() {
-            const entered = document.getElementById('publicPasswordInput').value;
-            const correct = localStorage.getItem(STORAGE_KEYS.PUBLIC_PASS);
-            const savedUrl = localStorage.getItem(STORAGE_KEYS.DRIVE_URL);
-
-            if (entered === correct && savedUrl) {
-                closePublicPasswordModal();
-                window.open(savedUrl, '_blank', 'noopener,noreferrer');
-            } else {
-                document.getElementById('publicPasswordError').classList.remove('hidden');
-            }
-        }
-
-        // ==========================================
-        // 3. FOTO PROFIL, SALIN EMAIL & 3D CARD TILT
-        // ==========================================
-        function updateIdPhoto(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const dataUrl = e.target.result;
-                document.getElementById('idPhotoImg').src = dataUrl;
-                try {
-                    localStorage.setItem(STORAGE_KEYS.PHOTO_DATA, dataUrl);
-                } catch (err) {}
-                showToast('Foto profil diperbarui!');
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function loadSavedMedia() {
-            const savedQris = localStorage.getItem(STORAGE_KEYS.QRIS_DATA);
-            if (savedQris) {
-                renderQrisImage(savedQris);
-            }
-            const savedPhoto = localStorage.getItem(STORAGE_KEYS.PHOTO_DATA);
-            if (savedPhoto) {
-                document.getElementById('idPhotoImg').src = savedPhoto;
-            }
-        }
-
-        function copyEmailAddress() {
-            navigator.clipboard.writeText('marcelinuserix@gmail.com').then(() => {
-                showToast('Email marcelinuserix@gmail.com disalin!');
-            }).catch(() => {
-                showToast('Gagal menyalin email.');
-            });
-        }
-
-        function initCard3DTilt() {
-            const card = document.getElementById('creatorIdCard');
-            if (!card) return;
-
-            card.addEventListener('mousemove', (e) => {
-                const rect = card.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                const y = e.clientY - rect.top;
-                const centerX = rect.width / 2;
-                const centerY = rect.height / 2;
-
-                const rotateX = ((y - centerY) / centerY) * -6;
-                const rotateY = ((x - centerX) / centerX) * 6;
-
-                card.style.setProperty('--mouse-x', `${(x / rect.width) * 100}%`);
-                card.style.setProperty('--mouse-y', `${(y / rect.height) * 100}%`);
-                card.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
-            });
-
-            card.addEventListener('mouseleave', () => {
-                card.style.transform = 'rotateX(0deg) rotateY(0deg)';
-            });
-        }
+function showToast(message) {
+  const toast=document.getElementById('toastNotification');
+  const msg=document.getElementById('toastMessage');
+  if (!toast || !msg) return;
+  msg.textContent=message;
+  toast.classList.remove('opacity-0','translate-y-4','pointer-events-none');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>toast.classList.add('opacity-0','translate-y-4','pointer-events-none'),2800);
+}
+async function getAdminSession() {
+  const {data:{session}}=await sb.auth.getSession();
+  if (session) return session;
+  const email=window.prompt('Email admin Supabase:');
+  if (!email) return null;
+  const password=window.prompt('Password akun Supabase:');
+  if (!password) return null;
+  const {data,error}=await sb.auth.signInWithPassword({email,password});
+  if (error) { showToast('Login gagal: '+error.message); return null; }
+  if (data.user.email.toLowerCase() !== 'marcelinuserix@gmail.com') {
+    await sb.auth.signOut(); showToast('Akun ini bukan admin website.'); return null;
+  }
+  showToast('Login admin berhasil.');
+  return data.session;
+}
+async function requireAdmin() {
+  const {data:{session}}=await sb.auth.getSession();
+  if (session && session.user.email.toLowerCase()==='marcelinuserix@gmail.com') return session;
+  return await getAdminSession();
+}
+async function loadCloudSettings() {
+  const {data,error}=await sb.from('site_settings').select('drive_url,qris_path,photo_path').eq('id',true).maybeSingle();
+  if (error) { console.error(error); showToast('Pengaturan online belum dapat dimuat.'); return; }
+  if (data) siteSettings=data;
+}
+async function saveCloudSettings(patch) {
+  const session=await requireAdmin(); if(!session) return false;
+  siteSettings={...siteSettings,...patch};
+  const {error}=await sb.from('site_settings').upsert({id:true,...siteSettings,updated_at:new Date().toISOString()});
+  if(error){console.error(error);showToast('Gagal menyimpan: '+error.message);return false;}
+  return true;
+}
+async function uploadMedia(file, path) {
+  const session=await requireAdmin(); if(!session) return null;
+  const {error}=await sb.storage.from('site-media').upload(path,file,{upsert:true,contentType:file.type||'application/octet-stream'});
+  if(error){console.error(error);showToast('Upload gagal: '+error.message);return null;}
+  const {data}=sb.storage.from('site-media').getPublicUrl(path);
+  return data.publicUrl;
+}
+function dataUrlToFile(dataUrl, filename) {
+  const [meta,content]=dataUrl.split(',');
+  const mime=(meta.match(/data:(.*?);base64/)||[])[1]||'image/png';
+  const binary=atob(content); const bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+  return new File([bytes],filename,{type:mime});
+}
+async function migrateLegacyData() {
+  const legacyDrive=localStorage.getItem(STORAGE_KEYS.DRIVE_URL);
+  const legacyPass=localStorage.getItem(STORAGE_KEYS.PUBLIC_PASS);
+  const legacyPhoto=localStorage.getItem(STORAGE_KEYS.PHOTO_DATA);
+  const legacyQris=localStorage.getItem(STORAGE_KEYS.QRIS_DATA);
+  let changed=false;
+  if(legacyDrive && !siteSettings.drive_url){siteSettings.drive_url=legacyDrive;changed=true;}
+  if(legacyPhoto && !siteSettings.photo_path){
+    const url=await uploadMedia(dataUrlToFile(legacyPhoto,'profile.jpg'),'profile/profile.jpg');
+    if(url){siteSettings.photo_path='profile/profile.jpg';document.getElementById('idPhotoImg').src=url;changed=true;}
+  }
+  if(legacyQris && !siteSettings.qris_path){
+    const url=await uploadMedia(dataUrlToFile(legacyQris,'qris.png'),'qris/qris.png');
+    if(url){siteSettings.qris_path='qris/qris.png';renderQrisImage(url);changed=true;}
+  }
+  if(changed){
+    const ok=await saveCloudSettings({drive_url:siteSettings.drive_url,qris_path:siteSettings.qris_path,photo_path:siteSettings.photo_path});
+    if(ok) showToast('Data lama berhasil dipindahkan ke penyimpanan online.');
+  }
+  if(legacyPass){
+    const {error}=await sb.from('site_secrets').upsert({id:true,public_pass:legacyPass});
+    if(!error) showToast('Password publik lama berhasil dipindahkan.');
+    else console.warn('Migrasi password publik memerlukan tabel site_secrets:',error.message);
+  }
+  // Data localStorage sengaja tidak dihapus sampai pengguna memastikan migrasi.
+}
+async function requestQrisPin() {
+  const session=await requireAdmin(); if(!session)return;
+  isQrisAuthorized=true;
+  document.getElementById('qrisUploadInput').click();
+}
+function closeQrisPinPanel(){document.getElementById('qrisPinPanel').classList.add('hidden');isQrisAuthorized=false;}
+async function verifyQrisPin(){const s=await requireAdmin();if(s){isQrisAuthorized=true;document.getElementById('qrisUploadInput').click();}}
+async function handleQrisUpload(event) {
+  if(!isQrisAuthorized){event.target.value='';showToast('Login admin diperlukan.');return;}
+  const file=event.target.files[0]; if(!file){isQrisAuthorized=false;return;}
+  const url=await uploadMedia(file,'qris/qris.png');
+  if(url && await saveCloudSettings({qris_path:'qris/qris.png'})){renderQrisImage(url);showToast('QRIS diperbarui untuk semua perangkat.');}
+  isQrisAuthorized=false;event.target.value='';
+}
+async function resetQrisWithPin(){
+  const session=await requireAdmin();if(!session)return;
+  const {error}=await sb.storage.from('site-media').remove(['qris/qris.png']);
+  if(error){showToast('Gagal menghapus QRIS: '+error.message);return;}
+  await saveCloudSettings({qris_path:null});
+  document.getElementById('uploadedQrisImage').src='';
+  document.getElementById('uploadedQrisImage').classList.add('hidden');
+  document.getElementById('placeholderQrisSvg').classList.remove('hidden');
+  showToast('QRIS online dihapus.');
+}
+function renderQrisImage(src){
+  const img=document.getElementById('uploadedQrisImage');
+  img.src=src;img.classList.remove('hidden');
+  document.getElementById('placeholderQrisSvg').classList.add('hidden');
+}
+function openQrisZoomModal(){
+  const modal=document.getElementById('qrisZoomModal'),container=document.getElementById('qrisZoomContainer');
+  const img=document.getElementById('uploadedQrisImage');container.innerHTML='';
+  if(!img.classList.contains('hidden')&&img.src){const clone=document.createElement('img');clone.src=img.src;clone.alt='QRIS';clone.className='w-full h-full object-contain rounded-lg';container.appendChild(clone);}
+  else container.appendChild(document.getElementById('placeholderQrisSvg').cloneNode(true));
+  modal.classList.remove('hidden');modal.classList.add('flex');
+}
+function closeQrisZoomModal(){const m=document.getElementById('qrisZoomModal');m.classList.add('hidden');m.classList.remove('flex');}
+function downloadQrisImage(){
+  const img=document.getElementById('uploadedQrisImage');
+  if(!img.classList.contains('hidden')&&img.src){const a=document.createElement('a');a.href=img.src;a.download='QRIS-Marcelinus-Erix-Nugroho.png';a.click();return;}
+  showToast('Belum ada gambar QRIS untuk diunduh.');
+}
+function updateDriveCardUI(){
+  const ready=!!siteSettings.drive_url;
+  const badge=document.getElementById('driveStatusBadge'),subtitle=document.getElementById('driveUrlSubtitle');
+  if(ready){badge.textContent='TERKUNCI';badge.className='px-1.5 py-0.5 rounded bg-gold-500/15 border border-gold-500/40 text-[10px] font-mono text-gold-300 shrink-0';subtitle.textContent='Klik untuk masukkan password akses';}
+  else{badge.textContent='KOSONG';badge.className='px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-mono text-zinc-400 shrink-0';subtitle.textContent='Belum ada tautan ditambahkan';}
+}
+function requestAdminPin(){closeAdminPanels();document.getElementById('adminPinPanel').classList.remove('hidden');}
+function closeAdminPanels(){
+  document.getElementById('adminPinPanel').classList.add('hidden');
+  document.getElementById('driveEditorPanel').classList.add('hidden');
+  document.getElementById('adminPinInput').value='';
+  document.getElementById('adminPinError').classList.add('hidden');
+}
+async function verifyAdminPin(){
+  const session=await requireAdmin();if(!session)return;
+  document.getElementById('adminPinPanel').classList.add('hidden');
+  document.getElementById('driveUrlInput').value=siteSettings.drive_url||'';
+  document.getElementById('setPublicPassInput').value='';
+  document.getElementById('setAdminPinInput').value='';
+  document.getElementById('driveEditorPanel').classList.remove('hidden');
+  document.getElementById('adminPinError').classList.add('hidden');
+}
+async function saveDriveSettings(){
+  const url=document.getElementById('driveUrlInput').value.trim();
+  const pubPass=document.getElementById('setPublicPassInput').value.trim();
+  const validUrl=!url||/^https:\/\/(drive\.google\.com|docs\.google\.com)\//i.test(url);
+  if(!validUrl){showToast('Masukkan tautan Google Drive yang valid.');return;}
+  const session=await requireAdmin();if(!session)return;
+  if(!(await saveCloudSettings({drive_url:url||null})))return;
+  const {error}=await sb.from('site_secrets').upsert({id:true,public_pass:pubPass||null});
+  if(error){showToast('Link tersimpan, tetapi password publik belum tersimpan. Jalankan SQL pembaruan database.');console.error(error);return;}
+  updateDriveCardUI();closeAdminPanels();showToast('Pengaturan tersimpan dan tersinkronisasi online.');
+}
+async function clearDriveUrl(){
+  const session=await requireAdmin();if(!session)return;
+  if(!(await saveCloudSettings({drive_url:null})))return;
+  document.getElementById('driveUrlInput').value='';
+  updateDriveCardUI();closeAdminPanels();showToast('Tautan Google Drive dihapus dari semua perangkat.');
+}
+async function handlePublicDriveClick(){
+  if(!siteSettings.drive_url){showToast('Tautan portofolio belum ditambahkan pemilik.');return;}
+  const {data,error}=await sb.from('site_secrets').select('public_pass').eq('id',true).maybeSingle();
+  if(error){showToast('Pengaturan akses belum siap.');return;}
+  if(!data?.public_pass){window.open(siteSettings.drive_url,'_blank','noopener,noreferrer');return;}
+  const modal=document.getElementById('publicPasswordModal');
+  document.getElementById('publicPasswordInput').value='';
+  document.getElementById('publicPasswordError').classList.add('hidden');
+  modal.classList.remove('hidden');modal.classList.add('flex');
+  setTimeout(()=>document.getElementById('publicPasswordInput').focus(),50);
+}
+function closePublicPasswordModal(){const m=document.getElementById('publicPasswordModal');m.classList.add('hidden');m.classList.remove('flex');}
+async function verifyPublicPassword(){
+  const entered=document.getElementById('publicPasswordInput').value;
+  const {data,error}=await sb.rpc('verify_portfolio_password',{input_password:entered});
+  if(error){console.error(error);document.getElementById('publicPasswordError').classList.remove('hidden');return;}
+  if(data){closePublicPasswordModal();window.open(data,'_blank','noopener,noreferrer');}
+  else document.getElementById('publicPasswordError').classList.remove('hidden');
+}
+async function updateIdPhoto(event){
+  const file=event.target.files[0];if(!file)return;
+  const url=await uploadMedia(file,'profile/profile.jpg');
+  if(url && await saveCloudSettings({photo_path:'profile/profile.jpg'})){
+    document.getElementById('idPhotoImg').src=url;showToast('Foto profil tersimpan online untuk semua perangkat.');
+  }
+  event.target.value='';
+}
+async function loadSavedMedia(){
+  if(siteSettings.qris_path){const {data}=sb.storage.from('site-media').getPublicUrl(siteSettings.qris_path);renderQrisImage(data.publicUrl);}
+  if(siteSettings.photo_path){const {data}=sb.storage.from('site-media').getPublicUrl(siteSettings.photo_path);document.getElementById('idPhotoImg').src=data.publicUrl;}
+  await migrateLegacyDataIfAdmin();
+}
+async function migrateLegacyDataIfAdmin(){
+  const hasLegacy=Object.values(STORAGE_KEYS).some(k=>localStorage.getItem(k));
+  if(!hasLegacy)return;
+  const {data:{session}}=await sb.auth.getSession();
+  if(session?.user?.email?.toLowerCase()==='marcelinuserix@gmail.com'){
+    await migrateLegacyData();
+  } else {
+    // Migrasi dilakukan hanya setelah admin login pada perangkat lama.
+    const legacyDrive=localStorage.getItem(STORAGE_KEYS.DRIVE_URL);
+    if(legacyDrive&&!siteSettings.drive_url)showToast('Data lama ditemukan di perangkat ini. Login admin untuk memindahkannya ke online.');
+  }
+}
+function copyEmailAddress(){
+  navigator.clipboard.writeText('marcelinuserix@gmail.com').then(()=>showToast('Email disalin!')).catch(()=>showToast('Gagal menyalin email.'));
+}
+function initCard3DTilt(){
+  const card=document.getElementById('creatorIdCard');if(!card)return;
+  card.addEventListener('mousemove',e=>{
+    const r=card.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    card.style.setProperty('--mouse-x',`${x/r.width*100}%`);
+    card.style.setProperty('--mouse-y',`${y/r.height*100}%`);
+    card.style.transform=`rotateX(${((y-r.height/2)/(r.height/2))*-6}deg) rotateY(${((x-r.width/2)/(r.width/2))*6}deg)`;
+  });
+  card.addEventListener('mouseleave',()=>card.style.transform='rotateX(0deg) rotateY(0deg)');
+}
