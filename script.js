@@ -107,13 +107,45 @@ async function migrateLegacyData() {
   }
   // Data localStorage sengaja tidak dihapus sampai pengguna memastikan migrasi.
 }
-async function requestQrisPin() {
-  const session=await requireAdmin(); if(!session)return;
+function requestQrisPin() {
+  isQrisAuthorized=false;
+  const panel=document.getElementById('qrisPinPanel');
+  panel.classList.remove('hidden');
+  const input=document.getElementById('qrisPinInput');
+  input.value='';
+  input.placeholder='Password akun admin Supabase';
+  input.focus();
+}
+function closeQrisPinPanel(){
+  document.getElementById('qrisPinPanel').classList.add('hidden');
+  document.getElementById('qrisPinInput').value='';
+  isQrisAuthorized=false;
+}
+async function verifyQrisPin(){
+  const password=document.getElementById('qrisPinInput').value;
+  if(!password){showToast('Masukkan password akun admin.');return;}
+  const {data,error}=await sb.auth.signInWithPassword({
+    email:'marcelinuserix@gmail.com',
+    password
+  });
+  if(error){
+    isQrisAuthorized=false;
+    showToast('Password admin salah atau login gagal.');
+    console.error(error);
+    return;
+  }
+  if(data.user?.email?.toLowerCase()!=='marcelinuserix@gmail.com'){
+    await sb.auth.signOut();
+    isQrisAuthorized=false;
+    showToast('Akun ini bukan admin website.');
+    return;
+  }
   isQrisAuthorized=true;
+  document.getElementById('qrisPinPanel').classList.add('hidden');
+  document.getElementById('qrisPinInput').value='';
+  showToast('Verifikasi admin berhasil. Pilih gambar QRIS.');
   document.getElementById('qrisUploadInput').click();
 }
-function closeQrisPinPanel(){document.getElementById('qrisPinPanel').classList.add('hidden');isQrisAuthorized=false;}
-async function verifyQrisPin(){const s=await requireAdmin();if(s){isQrisAuthorized=true;document.getElementById('qrisUploadInput').click();}}
 async function handleQrisUpload(event) {
   if(!isQrisAuthorized){event.target.value='';showToast('Login admin diperlukan.');return;}
   const file=event.target.files[0]; if(!file){isQrisAuthorized=false;return;}
