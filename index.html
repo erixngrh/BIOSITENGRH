@@ -169,10 +169,9 @@
                     <div class="flex gap-2">
                         <input
                             type="password"
-                            inputmode="numeric"
-                            maxlength="8"
+                            autocomplete="current-password"
                             id="adminPinInput"
-                            placeholder="Login melalui akun Supabase"
+                            placeholder="Password akun admin Supabase"
                             onkeydown="if(event.key==='Enter') verifyAdminPin()"
                             class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface border border-zinc-700 focus:border-gold-500 focus:outline-none text-xs font-mono tracking-widest text-white placeholder-zinc-500"
                         >
