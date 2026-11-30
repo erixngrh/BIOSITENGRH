@@ -267,15 +267,34 @@ async function verifyAdminPin(){
   if(Object.values(STORAGE_KEYS).some(k=>localStorage.getItem(k))) await migrateLegacyData();
 }
 async function saveDriveSettings(){
+  const button=document.querySelector('#driveEditorPanel button[onclick="saveDriveSettings()"]');
   const url=document.getElementById('driveUrlInput').value.trim();
   const pubPass=document.getElementById('setPublicPassInput').value.trim();
-  const validUrl=!url||/^https:\/\/(drive\.google\.com|docs\.google\.com)\//i.test(url);
+  const validUrl=!url||/^https:\/\/(drive\\.google\\.com|docs\\.google\\.com)\\//i.test(url);
   if(!validUrl){showToast('Masukkan tautan Google Drive yang valid.');return;}
-  const session=await requireAdmin();if(!session)return;
-  if(!(await saveCloudSettings({drive_url:url||null})))return;
-  const {error}=await sb.from('site_secrets').upsert({id:true,public_pass:pubPass||null});
-  if(error){showToast('Link tersimpan, tetapi password publik belum tersimpan. Jalankan SQL pembaruan database.');console.error(error);return;}
-  updateDriveCardUI();closeAdminPanels();showToast('Pengaturan tersimpan dan tersinkronisasi online.');
+  if(button){button.disabled=true;button.textContent='Menyimpan...';}
+  try{
+    const session=await requireAdmin();
+    if(!session)return;
+    const saved=await saveCloudSettings({drive_url:url||null});
+    if(!saved)return;
+    if(pubPass){
+      const {error}=await sb.from('site_secrets').upsert({id:true,public_pass:pubPass});
+      if(error){
+        console.error('Gagal menyimpan password publik:',error);
+        showToast('Link tersimpan, tetapi password gagal: '+error.message);
+        return;
+      }
+    }
+    updateDriveCardUI();
+    closeAdminPanels();
+    showToast(pubPass?'Link dan password publik berhasil disimpan.':'Link berhasil dipublikasikan. Password publik tidak diubah.');
+  }catch(error){
+    console.error('Kesalahan saat menyimpan pengaturan:',error);
+    showToast('Gagal menyimpan: '+(error?.message||'Kesalahan tidak diketahui.'));
+  }finally{
+    if(button){button.disabled=false;button.textContent='Simpan & Publikasikan';}
+  }
 }
 async function clearDriveUrl(){
   const session=await requireAdmin();if(!session)return;
