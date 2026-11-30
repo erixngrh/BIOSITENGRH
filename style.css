@@ -1,0 +1,17 @@
+.id-perspective {
+            perspective: 1100px;
+        }
+        .id-card-3d {
+            transform-style: preserve-3d;
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+            will-change: transform;
+        }
+        .id-sheen {
+            background: radial-gradient(
+                circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+                rgba(212, 175, 55, 0.16) 0%,
+                rgba(255, 255, 255, 0.04) 35%,
+                transparent 70%
+            );
+            pointer-events: none;
+        }
