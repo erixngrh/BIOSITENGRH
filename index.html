@@ -224,6 +224,24 @@
                         </div>
                     </div>
 
+                    <div class="pt-3 border-t border-zinc-800/80 space-y-2.5">
+                        <p class="text-[11px] font-semibold text-gold-400">Tambah Tautan Home</p>
+                        <input type="text" id="newLinkTitle" maxlength="80" placeholder="Judul tautan, contoh: Portofolio Fotografi"
+                            class="w-full px-3 py-2 rounded-xl bg-surface border border-zinc-700 focus:border-gold-500 focus:outline-none text-xs text-white placeholder-zinc-500">
+                        <input type="url" id="newLinkUrl" placeholder="https://..."
+                            class="w-full px-3 py-2 rounded-xl bg-surface border border-zinc-700 focus:border-gold-500 focus:outline-none text-xs text-white placeholder-zinc-500">
+                        <button type="button" id="addSiteLinkButton" onclick="addSiteLink()"
+                            class="w-full py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-obsidian text-xs font-semibold transition-colors cursor-pointer">
+                            Tambahkan Link ke Home
+                        </button>
+                        <div class="pt-2">
+                            <p class="text-[11px] font-semibold text-zinc-300 mb-2">Daftar tautan (hapus hanya oleh admin)</p>
+                            <div id="adminSiteLinksList" class="space-y-2">
+                                <p class="text-[11px] text-zinc-500">Memuat tautan...</p>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="flex gap-2 pt-1">
                         <button
                             type="button"
@@ -241,6 +259,15 @@
                         </button>
                     </div>
                 </div>
+            </div>
+
+            <!-- Link tambahan yang dikelola admin -->
+            <div id="publicLinksSection" class="hidden space-y-2">
+                <div class="flex items-center justify-between px-1">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-gold-400">Tautan Lainnya</h2>
+                    <span id="publicLinksCount" class="text-[10px] text-zinc-500"></span>
+                </div>
+                <div id="publicLinksList" class="space-y-2"></div>
             </div>
 
             <!-- Instagram Link -->
